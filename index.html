@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Scam Check</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; background: #f4f6fa; margin: 0; padding: 16px; color: #1a1a1a; }
+    .wrap { max-width: 640px; margin: 0 auto; }
+    h1 { font-size: 32px; margin: 8px 0; }
+    p.sub { font-size: 20px; color: #444; margin-top: 0; }
+    textarea { width: 100%; height: 160px; font-size: 20px; padding: 12px; border: 2px solid #bbb; border-radius: 10px; }
+    button { font-size: 22px; padding: 16px; border: none; border-radius: 10px; cursor: pointer; width: 100%; margin-top: 10px; }
+    #check { background: #1a56db; color: #fff; font-weight: bold; }
+    .ex { background: #e5e7eb; font-size: 17px; padding: 10px; width: auto; margin: 6px 6px 0 0; }
+    .upload { font-size: 18px; margin-top: 10px; display: block; }
+    #result { display: none; margin-top: 20px; border-radius: 12px; overflow: hidden; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+    #banner { font-size: 32px; font-weight: bold; text-align: center; padding: 20px; color: #fff; }
+    .SCAM { background: #d92d20; } .SUSPICIOUS { background: #f79009; } .SAFE { background: #12b76a; }
+    .body { padding: 16px; font-size: 20px; }
+    .body h3 { margin: 16px 0 6px; }
+    .body li { margin-bottom: 6px; }
+    #call { background: #d92d20; color: #fff; font-weight: bold; }
+    #share { background: #25d366; color: #fff; font-weight: bold; }
+    .loading { font-size: 20px; text-align: center; margin-top: 16px; display: none; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🛡️ Scam Check</h1>
+  <p class="sub">Got a suspicious message or call? Paste it here. We will tell you if it is a scam.</p>
+
+  <textarea id="text" placeholder="Paste the message here..."></textarea>
+  <label class="upload">Or upload a screenshot: <input type="file" id="file" accept="image/*" /></label>
+
+  <div>
+    <small style="font-size:16px">Try an example:</small><br />
+    <button class="ex" data-t="This is CBI. A parcel in your name has illegal items. You are under digital arrest. Stay on video call and transfer Rs 50,000 for verification. Do not tell anyone.">Digital arrest</button>
+    <button class="ex" data-t="Dear customer, your bank KYC will expire today. Your account will be blocked. Click http://sbi-kyc-update.xyz and enter your OTP now.">Fake KYC</button>
+    <button class="ex" data-t="Hi, earn Rs 5000 daily working from home. Just pay Rs 999 registration fee to start. Limited seats!">Job offer</button>
+  </div>
+
+  <button id="check">Check Now</button>
+  <div class="loading" id="loading">Checking... please wait</div>
+
+  <div id="result">
+    <div id="banner"></div>
+    <div class="body">
+      <p id="explanation"></p>
+      <h3>Warning signs</h3><ul id="flags"></ul>
+      <h3>What you should do</h3><ol id="steps"></ol>
+      <a href="tel:1930"><button id="call">📞 Call Cyber Crime Helpline 1930</button></a>
+      <button id="share">Share warning with family</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  let imageData = null, imageType = null;
+
+  document.querySelectorAll(".ex").forEach(b => b.onclick = () => $("text").value = b.dataset.t);
+
+  $("file").onchange = (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    imageType = f.type;
+    const r = new FileReader();
+    r.onload = () => imageData = r.result.split(",")[1];
+    r.readAsDataURL(f);
+  };
+
+  $("check").onclick = async () => {
+    const text = $("text").value.trim();
+    if (!text && !imageData) return alert("Please paste a message or upload a screenshot.");
+    $("loading").style.display = "block";
+    $("result").style.display = "none";
+    try {
+      const res = await fetch("/api/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, image: imageData, mimeType: imageType }),
+      });
+      const d = await res.json();
+      if (d.error) throw new Error(d.error);
+      const labels = { SCAM: "🚨 THIS IS A SCAM", SUSPICIOUS: "⚠️ BE CAREFUL", SAFE: "✅ LOOKS SAFE" };
+      $("banner").textContent = labels[d.verdict] || d.verdict;
+      $("banner").className = d.verdict;
+      $("explanation").textContent = d.explanation;
+      $("flags").innerHTML = d.red_flags.map(x => `<li>${x}</li>`).join("");
+      $("steps").innerHTML = d.what_to_do.map(x => `<li>${x}</li>`).join("");
+      $("share").onclick = () => {
+        const msg = `⚠️ Scam alert (${d.scam_type}): ${d.explanation} Never share OTP or money. Call 1930 if in doubt.`;
+        window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank");
+      };
+      $("result").style.display = "block";
+      $("result").scrollIntoView({ behavior: "smooth" });
+    } catch (e) {
+      alert(e.message || "Something went wrong. Please try again.");
+    }
+    $("loading").style.display = "none";
+  };
+</script>
+</body>
+</html>
